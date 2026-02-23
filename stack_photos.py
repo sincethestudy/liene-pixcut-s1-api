@@ -78,10 +78,15 @@ def main():
 
     img = Image.open(input_path)
     w, h = img.size
-    scale = target_width / w
-    new_w = target_width
+
+    # Leave 5% margin on left and right so the image doesn't bleed to the edges
+    pad_frac = 0.05
+    img_w = int(target_width * (1 - 2 * pad_frac))
+    pad_x = (target_width - img_w) // 2
+
+    scale = img_w / w
     new_h = int(h * scale)
-    img = img.resize((new_w, new_h), Image.LANCZOS)
+    img = img.resize((img_w, new_h), Image.LANCZOS)
 
     if img.mode == "RGBA":
         bg = Image.new("RGB", img.size, (255, 255, 255))
@@ -90,10 +95,11 @@ def main():
     elif img.mode != "RGB":
         img = img.convert("RGB")
 
+    new_w = target_width
     total_h = new_h * num_copies
     composite = Image.new("RGB", (new_w, total_h), (255, 255, 255))
     for n in range(num_copies):
-        composite.paste(img, (0, n * new_h))
+        composite.paste(img, (pad_x, n * new_h))
 
     composite.save(output_path, "JPEG", quality=95)
     print(f"Stacked image: {output_path} ({new_w}x{total_h}, {os.path.getsize(output_path)} bytes)")
