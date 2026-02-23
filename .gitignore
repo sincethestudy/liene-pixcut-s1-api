@@ -1,3 +1,6 @@
 liene_print
 *.o
 .DS_Store
+.env
+__pycache__/
+*.pyc

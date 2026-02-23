@@ -11,6 +11,7 @@ let FRAME_MARKER: UInt8 = 0x7E
 var imagePath: String? = nil
 var pltPath: String? = nil
 var copies = 1
+var statusMode = false
 
 var i = 1
 while i < CommandLine.arguments.count {
@@ -22,10 +23,51 @@ while i < CommandLine.arguments.count {
         i += 1; if i < CommandLine.arguments.count { btAddr = CommandLine.arguments[i] }
     case "--copies":
         i += 1; if i < CommandLine.arguments.count { copies = Int(CommandLine.arguments[i]) ?? 1 }
+    case "--status":
+        statusMode = true
     default:
         if imagePath == nil { imagePath = arg }
     }
     i += 1
+}
+
+// ── Status mode: connect, query, print JSON, exit ──
+
+if statusMode {
+    guard let dev = IOBluetoothDevice(addressString: btAddr) else {
+        print("{\"error\": \"device_not_found\", \"addr\": \"\(btAddr)\"}"); exit(1)
+    }
+    if !dev.isConnected() { dev.openConnection(); runLoop(5, until: { dev.isConnected() }) }
+    guard dev.isConnected() else {
+        print("{\"error\": \"connection_failed\", \"addr\": \"\(btAddr)\"}"); exit(1)
+    }
+
+    let h22s = RFCOMMHandler(); var ch22sRef: IOBluetoothRFCOMMChannel? = nil
+    guard dev.openRFCOMMChannelSync(&ch22sRef, withChannelID: 22, delegate: h22s) == kIOReturnSuccess,
+          let ch22s = ch22sRef else {
+        print("{\"error\": \"control_channel_failed\"}"); exit(1)
+    }
+    runLoop(5, until: { h22s.openDone }); runLoop(3, until: { h22s.newData })
+    h22s.received.removeAll(); h22s.newData = false
+    send(ch22s, Data([0xFF, 0x55, 0x02, 0x00, 0xEE, 0x10]))
+    runLoop(2, until: { h22s.newData })
+
+    let hds = RFCOMMHandler(); var ch2sRef: IOBluetoothRFCOMMChannel? = nil
+    guard dev.openRFCOMMChannelSync(&ch2sRef, withChannelID: 2, delegate: hds) == kIOReturnSuccess,
+          let ch2s = ch2sRef else {
+        print("{\"error\": \"data_channel_failed\"}"); exit(1)
+    }
+    runLoop(5, until: { hds.openDone })
+    guard hds.isOpen else { print("{\"error\": \"data_channel_not_open\"}"); exit(1) }
+
+    if let s = sendAndReceive(ch2s, hds, buildJsonPkt(method: "device_status", params: [String: Any](), id: 1)) {
+        print(s)
+    } else {
+        print("{\"error\": \"no_response\"}")
+    }
+
+    ch2s.close(); ch22s.close(); runLoop(1)
+    exit(0)
 }
 
 guard let imagePath = imagePath else {
@@ -34,6 +76,7 @@ guard let imagePath = imagePath else {
     print("Modes:")
     print("  liene_print photo.jpg                          Print only")
     print("  liene_print photo.jpg --cut cutpath.plt        Print + cut (combo)")
+    print("  liene_print --status                           Query printer status (JSON)")
     print("")
     print("Options:")
     print("  --addr    Printer Bluetooth address (default: F0-13-C1-68-03-73)")
