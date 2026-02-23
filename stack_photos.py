@@ -79,14 +79,16 @@ def main():
     img = Image.open(input_path)
     w, h = img.size
 
-    # Leave 5% margin on left and right so the image doesn't bleed to the edges
+    # Leave 5% padding on all sides so the image doesn't bleed to the edges
     pad_frac = 0.05
     img_w = int(target_width * (1 - 2 * pad_frac))
     pad_x = (target_width - img_w) // 2
 
     scale = img_w / w
-    new_h = int(h * scale)
-    img = img.resize((img_w, new_h), Image.LANCZOS)
+    img_h = int(h * scale)
+    pad_y = int(img_h * pad_frac)
+    cell_h = img_h + 2 * pad_y  # each slot: pad + image + pad
+    img = img.resize((img_w, img_h), Image.LANCZOS)
 
     if img.mode == "RGBA":
         bg = Image.new("RGB", img.size, (255, 255, 255))
@@ -96,15 +98,15 @@ def main():
         img = img.convert("RGB")
 
     new_w = target_width
-    total_h = new_h * num_copies
+    total_h = cell_h * num_copies
     composite = Image.new("RGB", (new_w, total_h), (255, 255, 255))
     for n in range(num_copies):
-        composite.paste(img, (pad_x, n * new_h))
+        composite.paste(img, (pad_x, n * cell_h + pad_y))
 
     composite.save(output_path, "JPEG", quality=95)
     print(f"Stacked image: {output_path} ({new_w}x{total_h}, {os.path.getsize(output_path)} bytes)")
 
-    plt_data = generate_stacked_plt(new_w, new_h, num_copies, margin)
+    plt_data = generate_stacked_plt(new_w, cell_h, num_copies, margin)
     with open(plt_path, "w") as f:
         f.write(plt_data)
     print(f"Cut file: {plt_path} ({os.path.getsize(plt_path)} bytes)")

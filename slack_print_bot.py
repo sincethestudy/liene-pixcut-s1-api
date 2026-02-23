@@ -220,6 +220,12 @@ def execute_print_job(image_path: str, copies: int, cut: bool) -> str:
 app = App(token=SLACK_BOT_TOKEN)
 
 
+@app.event("message")
+def handle_message(event):
+    """Ignore regular messages — we only care about app_mention."""
+    pass
+
+
 @app.event("app_mention")
 def handle_mention(event, say, client):
     """Handle @bot mentions — download attached image and print it."""
